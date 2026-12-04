@@ -23,6 +23,7 @@
     <string name="error_wrong_download">Got a different app instead of %1$s. Pick another version.</string>
     <string name="error_no_package_name">This APK has no package name. Pick another file.</string>
     <string name="error_source_missing">The APK is gone. Pick another one.</string>
+    <string name="error_folder_too_big">This folder is too big. Pick one with only the files the patch needs.</string>
     <string name="error_keystore_locked">Couldn't open the keystore. Check the password.</string>
     <string name="error_keystore_empty">The keystore has no private key.</string>
     <string name="error_unsupported_key">Unsupported key type. Use an ECDSA P-256 key.</string>
@@ -222,6 +223,7 @@
         <item quantity="one">Supported by %1$d patch</item>
         <item quantity="other">Supported by %1$d patches</item>
     </plurals>
+    <string name="source_version_from">%1$s · %2$s</string>
     <string name="source_any_app_only">Only universal patches</string>
     <string name="source_installed">Installed version</string>
     <string name="source_installed_supporting">%1$s · on your phone</string>
@@ -238,6 +240,7 @@
     <string name="patches_no_match">No patches match “%1$s”</string>
     <string name="patches_for_app">For %1$s</string>
     <string name="patches_for_any">Universal</string>
+    <string name="patches_other_version">Not made for %1$s. Pick another version to use it.</string>
     <string name="patches_untested">Untested on %1$s. Allow untested versions in Settings to use it.</string>
     <string name="patches_untested_newest">Untested on the latest version. Pick a supported version, or allow untested versions in Settings.</string>
     <string name="patches_untested_allowed">Untested on %1$s. It may break.</string>
@@ -251,6 +254,10 @@
     <string name="patches_source_key">%1$s · %2$s</string>
     <string name="patches_source_use">Use for %1$s</string>
     <string name="patches_source_use_body">Other apps aren't affected</string>
+    <string name="patches_needs_source">Needs a patch from %1$s</string>
+    <string name="patches_needs_unused_source">Needs %1$s, which is off for this app</string>
+    <string name="patches_add_source">Add %1$s</string>
+    <string name="patches_use_source">Use %1$s</string>
     <string name="patches_sources_unused">No patch sources in use</string>
     <string name="patches_sources_unused_body">Turn on a patch source to choose its patches.</string>
     <plurals name="patches_required_by_more">
@@ -268,6 +275,8 @@
     <string name="option_not_a_number">Enter a number</string>
     <string name="option_not_allowed">Choose one of %1$s</string>
     <string name="option_custom_value">Other value</string>
+    <string name="option_choose_folder">Choose folder</string>
+    <string name="option_clear_folder">Remove folder</string>
     <string name="option_outdated">This patch no longer takes this value</string>
     <string name="notify_patching_title">Patching %1$s</string>
     <string name="notify_updating_title">Updating %1$s</string>

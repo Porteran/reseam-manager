@@ -156,6 +156,7 @@ val windowsRuntimeClasspath by configurations.creating {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     windowsRuntimeClasspath(compose.desktop.windows_x64)
+    coreLibraryDesugaring(libs.desugar.jdk.libs)
 }
 
 android {
@@ -176,6 +177,9 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = managerVersionCode
         versionName = managerVersion
+    }
+    compileOptions {
+        isCoreLibraryDesugaringEnabled = true
     }
     splits {
         abi {

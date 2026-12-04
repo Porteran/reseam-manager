@@ -4,6 +4,7 @@ import app.reseam.manager.data.PatchedApp
 import app.reseam.manager.sdk.declared
 import app.reseam.manager.sdk.parse
 import app.reseam.manager.sdk.reference
+import app.reseam.manager.sdk.sortedByName
 import app.reseam.manager.sdk.text
 import app.reseam.manager.sdk.universal
 import app.reseam.sdk.AppIdentity
@@ -64,6 +65,14 @@ class PatchEditor private constructor(
     /** The patches of the sources the app's builds use. */
     val patches: List<PatchMetadata> = bundles.filterKeys { it !in unused }.values.flatten()
 
+    private val metadata: Map<PatchRef, PatchMetadata> = patches.associateBy { it.reference }
+
+    /** A patch of the sources in use is made for the app's version. */
+    val versionTested: Boolean = patches.any { patch -> patch.declared.any { it.`package` == app.packageName && app.versionName in it.versions } }
+
+    /** Patches run on a version they aren't made for only when no other patch is made for it either. */
+    val allowIncompatible: Boolean = choice.ignoreVersions && !versionTested
+
     private val planned: SelectionPlan?
 
     /** Why the SDK cannot plan the choice, such as two sources declaring one patch. The editor then has no rows. */
@@ -71,7 +80,7 @@ class PatchEditor private constructor(
 
     init {
         // The SDK ignores the values of patches the choice leaves off, so they stay set while the user turns a patch off.
-        val request = PlanRequest(patches, app, choice.copy(options = values.mapKeys { it.key.text }), installMethod)
+        val request = PlanRequest(patches, app, choice.copy(options = values.mapKeys { it.key.text }, ignoreVersions = allowIncompatible), installMethod)
         val (planned, failure) = try {
             plan(request) to null
         } catch (error: SdkError) {
@@ -82,7 +91,6 @@ class PatchEditor private constructor(
     }
 
     val rows: List<PatchRow> = run {
-        val metadata = patches.associateBy { it.reference }
         planned?.patches.orEmpty().mapNotNull { patch ->
             val meta = metadata.getValue(patch.patch)
             if (meta.spec.hidden) return@mapNotNull null
@@ -90,6 +98,9 @@ class PatchEditor private constructor(
             PatchRow(meta, patch, defaults + values[patch.patch].orEmpty())
         }.sortedBy { it.meta.universal }
     }
+
+    /** The rows in the order the user reads them. */
+    val listed: List<PatchRow> by lazy { rows.sortedByName { it.text }.sortedBy { it.meta.universal } }
 
     val sources: List<PatchSource> = bundles.mapNotNull { (id, patches) ->
         patches.firstOrNull { !it.spec.hidden && (it.universal || it.declared.any { declared -> declared.`package` == app.packageName }) }
@@ -100,8 +111,6 @@ class PatchEditor private constructor(
 
     /** The choice without entries that name no patch here, such as those of sources the app leaves out, which a run fails on. */
     private val known: PatchSelection = planned?.unknown.orEmpty().toSet().let { unknown -> choice.copy(enable = choice.enable - unknown, disable = choice.disable - unknown) }
-
-    val allowIncompatible: Boolean get() = choice.ignoreVersions
 
     val enabled: List<PatchRow> get() = rows.filter { it.enabled }
 
@@ -127,7 +136,23 @@ class PatchEditor private constructor(
         return PatchPreset.entries.firstOrNull { preset -> own.all { chosen(it) == preset in it.planned.presets } }
     }
 
-    fun selectable(row: PatchRow): Boolean = row.compatible || allowIncompatible
+    fun selectable(row: PatchRow): Boolean = (row.compatible || allowIncompatible) && missingSources(row).isEmpty()
+
+    /** The names of the sources with patches [row] needs, itself or through the patches it needs, that the app's builds don't load. */
+    fun missingSources(row: PatchRow): Set<String> {
+        val missing = linkedSetOf<String>()
+        val seen = mutableSetOf(row.reference)
+        val pending = ArrayDeque(listOf(row.reference))
+        while (pending.isNotEmpty()) {
+            for (dependency in metadata[pending.removeFirst()]?.spec?.dependencies.orEmpty()) {
+                if (dependency !in metadata) missing += dependency.bundle else if (seen.add(dependency)) pending += dependency
+            }
+        }
+        return missing
+    }
+
+    /** The source named [name] that the app's builds leave out. */
+    fun unusedSource(name: String): PatchSource? = sources.firstOrNull { it.name == name && !it.used }
 
     /** The rows of the chosen patches that need [row]. */
     fun requiredBy(row: PatchRow): List<PatchRow> = rows.filter { it.reference in row.planned.requiredBy }
@@ -173,7 +198,7 @@ class PatchEditor private constructor(
     /** What a run takes: the choice, with the options the user set on the patches it takes up. */
     fun selection(): PatchSelection {
         val taken = planned?.patches.orEmpty().filter { it.run != PlannedRun.Off }.map { it.patch }.toSet()
-        return known.copy(options = values.filterKeys { it in taken }.mapKeys { it.key.text })
+        return known.copy(ignoreVersions = allowIncompatible, options = values.filterKeys { it in taken }.mapKeys { it.key.text })
     }
 
     private fun choose(choice: PatchSelection) = PatchEditor(bundles, unused, app, installMethod, choice, values)

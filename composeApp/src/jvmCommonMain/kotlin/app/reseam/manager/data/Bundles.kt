@@ -2,6 +2,7 @@ package app.reseam.manager.data
 
 import app.reseam.manager.platform.HttpStatusException
 import app.reseam.manager.platform.Transfer
+import app.reseam.manager.platform.atomicMove
 import app.reseam.manager.platform.httpDownload
 import app.reseam.manager.sdk.ReseamSdk
 import app.reseam.sdk.BundleMetadata
@@ -14,7 +15,6 @@ import app.reseam.sdk.SdkError
 import app.reseam.sdk.Trust
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.absolutePath
-import io.github.vinceglb.filekit.atomicMove
 import io.github.vinceglb.filekit.copyTo
 import io.github.vinceglb.filekit.createDirectories
 import io.github.vinceglb.filekit.delete
@@ -132,7 +132,9 @@ class BundleRepository(
     val active: Flow<Map<String, List<PatchMetadata>>?> get() = combine(patchesState, library) { patches, library ->
         patches?.filterKeys { id -> library.bundles.any { it.id == id && it.enabled } }
     }
-    val catalog: Flow<Catalog?> get() = active.map { it?.let(Catalog::of) }
+    val catalog: Flow<Catalog?> get() = active.map { it?.let { patches -> Catalog.of(patches, official?.id) } }
+
+    val official: Bundle? get() = installed().firstOrNull { it.official }
 
     val updating: StateFlow<BundleUpdate?> get() = updatingState
 
@@ -189,7 +191,6 @@ class BundleRepository(
                 null
             }
             fun wanted(bundle: Bundle?) = if (only == null) bundle?.enabled != false else bundle?.id == only
-            val official = installed().firstOrNull { it.official }
             if (wanted(official)) {
                 attempt(official?.name ?: OfficialBundleName, { checkOfficial(serverUrl, official) }, installNow = install || official?.id !in loaded)
                     ?.let { return@withLock BundleSync(it, failures, updated) }
@@ -211,7 +212,7 @@ class BundleRepository(
 
     suspend fun releaseNotes(bundle: Bundle, serverUrl: String): List<ReleaseNote> {
         val url = if (bundle.official) officialIndexUrl(serverUrl) else bundle.index ?: return emptyList()
-        return fetchBundleIndex(url).releases.filter { bundle.prereleases || !it.prerelease }.map { it.note() }
+        return fetchBundleIndex(url).offered(bundle.prereleases).map { it.note() }
     }
 
     suspend fun setPrereleases(id: String, on: Boolean) {
@@ -235,7 +236,7 @@ class BundleRepository(
         val release = index.latest(prereleases)
         if (installed != null && installed.id == key && installed.version == release.version) return null
         val name = installed?.name ?: OfficialBundleName
-        return BundleOffer(installed?.id ?: key, name, release, key, UpdateSource.Official(release.version), prompt, index.releases.notesSince(installed?.version, prereleases))
+        return BundleOffer(installed?.id ?: key, name, release, key, UpdateSource.Official(release.version), prompt, index.offered(prereleases).notesSince(installed?.version))
     }
 
     private suspend fun checkIndex(bundle: Bundle): BundleOffer? {
@@ -245,7 +246,7 @@ class BundleRepository(
         val key = index.signer
         if (bundle.id == key && bundle.version == release.version) return null
         val prompt = if (key == bundle.id) null else TrustPrompt.ChangedSigner(bundle.id)
-        return BundleOffer(bundle.id, bundle.name, release, key, UpdateSource.Index(url, release.version), prompt, index.releases.notesSince(bundle.version, bundle.prereleases))
+        return BundleOffer(bundle.id, bundle.name, release, key, UpdateSource.Index(url, release.version), prompt, index.offered(bundle.prereleases).notesSince(bundle.version))
     }
 
     private suspend fun stage(offer: BundleOffer): StagedBundle? {
